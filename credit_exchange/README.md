@@ -110,3 +110,24 @@ python3 -I tests/e2e_http.py                 # 起真实服务的端到端生命
 `engine.allocate` 是纯函数：输入为当前规则、FREE 槽位、整课证明与已固定折抵快照，
 输出确定的最优方案。固定折抵 ID 与槽位序号（课程内 `seq_in_course`）保证：
 相同输入永远得到相同的截断/组合结果，报告里的 `gaps` 可由同一函数独立复算核验。
+
+## 8. 校际实验材料费结算（独立子包 `school_settlement/`）
+
+同仓库内另含一套**校际财务结算**服务（同样 Python + SQLite + 标准库、同样的
+HMAC 鉴权与薄 HTTP 分层），处理交换学期两校互相代收实验材料费的
+代收 → 月结 → 汇款/到账 → FIFO 核销 → 银行退汇 LIFO 倒扣 闭环：
+
+- 金额以正整数分存储；月结按两校代收净额（实收−实退）决定付款方向与差额；
+- 核销按最早欠款月 FIFO 抵扣，可跨月分次，未用金额留在原汇款；
+- 退汇先扣汇款未核销余额，再按抵扣先后逆序倒扣、重新打开历史月份欠款；
+- 写请求带业务操作号实现幂等（原样重送返回原结果、同号改内容拒绝），
+  `op_log` 给出可跨重启核对的全局办理顺序，失败请求整体回滚不留部分账目。
+
+详见 [`school_settlement/README.md`](school_settlement/README.md)，本地一键示例：
+
+```bash
+python3 -m school_settlement.seed --db data/settlement.db --reset
+python3 -m school_settlement.server --db data/settlement.db --port 8081
+python3 -I school_settlement/tests/demo_http.py     # 代收→跨月核销→部分退汇
+```
+

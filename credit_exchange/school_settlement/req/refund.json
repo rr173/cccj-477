@@ -1,0 +1,7 @@
+{
+  "op_id": "op-refund-1",
+  "partnership_id": "P-1",
+  "refund_id": "RFD-1",
+  "fee_id": "F-A1",
+  "amount_cents": 400
+}
