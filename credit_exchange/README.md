@@ -131,3 +131,65 @@ python3 -m school_settlement.server --db data/settlement.db --port 8081
 python3 -I school_settlement/tests/demo_http.py     # 代收→跨月核销→部分退汇
 ```
 
+## 9. 实验课成组调班（独立子包 `class_transfer/`）
+
+同仓库内第三套独立服务（同样 Python + SQLite + 标准库、同样的 HMAC 鉴权与
+按学校操作号幂等），解决"逐人改名单会被满员或撞课卡住"：接收校登记实验课
+**场次**（课程编号、开/结时间、人数上限，上限可为零；时间固定、上限可修订）
+与交换生**初始场次**，再把每名学生"从哪个现有场次换到同一门课的哪个场次"
+组成一张**调班单**；单内涉及的每个原校分别批准，全部批准后接收校确认，
+名单与课表在一个事务里一起改动。待办期接收校可撤单、任一原校可驳回，
+整单失效且原排课照常；一张单兑现无需等待其他单。
+
+关键保证：受理新单、登记初始场次、修订上限时，都用纯函数引擎
+[`class_transfer/schedule.py`](class_transfer/schedule.py) 校验"每张在途单
+各自生效/不生效的**任意组合**"——容量取 `base + Σ max(0, 净增减)` 的最坏值
+（不把别的待办单可能腾出的位置当空位），撞课按"单"枚举学生课表的半开区间
+（首尾相接合法）。因此**两个满员班互换净增减为零，无空位也可受理**；
+确认时再对具体物化课表做一次硬校验。并发写事务 `BEGIN IMMEDIATE` 串行化，
+`op_log` 以 `(学校, 操作号)` 幂等并给出全局连续办理顺序，重启后可续办，
+失败操作整体回滚不留痕迹。
+
+- 接收校查本校场次**实际名单**（`GET /session-roster`）；学校按交换归属查
+  学生课表（`GET /student-schedule`）、查本校参与的调班单与审批进度
+  （`GET /orders`、`GET /order`）。
+- 演示数据含 S-A/S-C 两个原校、S-B 接收校与两个 cap=2 的满员互换场次，
+  以及首尾相接课表和无关系学校 S-D 鉴权反例。
+
+```bash
+# 初始化 + 启动（默认 8082）
+python3 -m class_transfer.seed --db data/class_transfer.db --reset
+python3 -m class_transfer.server --db data/class_transfer.db --port 8082
+
+# CLI 走完整条满员互换（请求体示例见 class_transfer/req/order_swap_full.json）
+python3 -m class_transfer.client --school S-B order-create \
+    --file class_transfer/req/order_swap_full.json
+python3 -m class_transfer.client --school S-A approve --order TO-SWAP-1 --op op-a
+python3 -m class_transfer.client --school S-C approve --order TO-SWAP-1 --op op-c
+python3 -m class_transfer.client --school S-B confirm --order TO-SWAP-1 --op op-ok
+python3 -m class_transfer.client --school S-B roster --session CS101-A
+
+# 本地调用例子（满员换班 + 待办单冲突 + 撤驳/幂等/鉴权，54 项检查）
+python3 -I class_transfer/tests/demo_http.py
+# 并发串行化与重启续办
+python3 -I class_transfer/tests/test_concurrency.py
+# 29 个服务/算法单测（含 500 组随机世界对暴力枚举的交叉验证）
+python3 -I -m unittest discover -s class_transfer/tests
+```
+
+详见 [`class_transfer/README.md`](class_transfer/README.md)（接口表、状态机、
+可行性公式与可靠性说明）。
+
+## 10. 测试总览
+
+```bash
+python3 -I -m unittest discover -s tests                    # 学分互认：21 个
+python3 -I -m unittest discover -s school_settlement/tests  # 结算：38 个
+python3 -I -m unittest discover -s class_transfer/tests     # 成组调班：29 个
+python3 -I tests/e2e_http.py                                # 学分 HTTP 端到端
+python3 -I school_settlement/tests/demo_http.py             # 结算 HTTP 示例
+python3 -I class_transfer/tests/demo_http.py                # 调班 HTTP 示例
+python3 -I school_settlement/tests/test_http_concurrency.py  # 结算并发/重启
+python3 -I class_transfer/tests/test_concurrency.py         # 调班并发/重启
+```
+

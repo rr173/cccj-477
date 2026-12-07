@@ -1,0 +1,19 @@
+{
+  "op_id": "op-order-swap-1",
+  "order_id": "TO-SWAP-1",
+  "note": "两个满员班互换：林一 CS101-A→CS101-B，周三 CS101-B→CS101-A",
+  "lines": [
+    {
+      "student_id": "X-2026-001",
+      "course_code": "CS101",
+      "from_session_id": "CS101-A",
+      "to_session_id": "CS101-B"
+    },
+    {
+      "student_id": "X-2026-003",
+      "course_code": "CS101",
+      "from_session_id": "CS101-B",
+      "to_session_id": "CS101-A"
+    }
+  ]
+}
