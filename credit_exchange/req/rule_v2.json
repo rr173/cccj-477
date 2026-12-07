@@ -1,0 +1,14 @@
+{
+  "rule_version": 2,
+  "direction": "CS",
+  "origin_school": "S-A",
+  "receiving_school": "S-B",
+  "effective_at": "2026-06-01T00:00:00+00:00",
+  "conditions": [
+    {"cond_id": "C-PROG",   "competency": "PROG", "required_half_units": 6, "allowed_schools": ["S-A"]},
+    {"cond_id": "C-ALGO",   "competency": "ALGO", "required_half_units": 4, "allowed_schools": ["S-A"]},
+    {"cond_id": "C-OS",     "competency": "OS",   "required_half_units": 4, "allowed_schools": ["S-A"]},
+    {"cond_id": "C-MATH",   "competency": "MATH", "required_half_units": 2, "allowed_schools": ["S-A"]},
+    {"cond_id": "C-ETHICS", "competency": "ETHICS", "required_half_units": 2, "allowed_schools": ["S-A"]}
+  ]
+}

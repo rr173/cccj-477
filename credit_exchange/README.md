@@ -1,0 +1,112 @@
+# 双校交换学生学分互认后端（Python + SQLite，零第三方依赖）
+
+面向教务处的交换学生毕业学分核定服务。原校（S-A）锁定学生实际修得的成绩与能力事实，
+接收校（S-B）按双方签认的规则把这些额度折抵为毕业必修能力条件；支持规则升级重核、
+双校分阶段签认、申诉订正与授证冻结。
+
+## 1. 领域规则与实现位置
+
+| 业务要求 | 实现 |
+| --- | --- |
+| 额度按 **0.5 学分** 消耗 | 全系统以"半单位"整数存储（1 = 0.5 学分），表 `quota_units` 每槽 0.5 |
+| 部分学分可由不同课程合起来满足一个条件 | `engine.condition_candidates`：按课程分组后组合并截断到恰好所需槽位 |
+| 带能力证明的整门课可替代 | `course_proofs(whole_course=1)` 生成 `COURSE` 选项，须该课全部槽位当前空闲 |
+| 仅在互认允许的校际规则下折抵 | `condition_allowed_schools` 白名单，不在白名单的来源校槽位不进入候选 |
+| 同一份实际额度不可重复消费 | 每条 `quota_units` 同一时刻只有一个状态，`offset_units` 关联，DFS 用 `used` 集合去重 |
+| 原校签认锁定实际成绩/能力，仅原校可更正 | `ORIGIN_LOCK` + `_origin_fact_hash`；成绩改写被 `fact_locked` 拒绝，只能走 `/appeal` |
+| 接收校签认锁定当时来源→目标 | `RECEIVING_LOCK` + `_receiving_fact_hash`，范围含全部生效折抵 |
+| 新规则生效即重核未授证折抵 | `publish_rule` 自动对未授证学生 `run_allocation`；合规沿用、不合规撤确认并释放 |
+| 已授证用量不释放 | 授证把槽位/折抵置 `FROZEN` 并写 `frozen_units`，申诉触碰冻结槽返回 `frozen_usage` |
+| 折抵明细 + 可复算缺项 | `/report` 返回折抵、槽位、`gaps`（差额、可计来源、允许校）与证据缺口 |
+| 分层最大化：高优先级条件数优先 | `engine.allocate` 的计数向量按优先级字典序比较，低级不得牺牲高级 |
+| 同级数量相同最大化剩余额度 | 二级目标最小化已消费槽位数 |
+| 仍相同按折抵固定 ID 字典序 | 固定 ID `O{cond}-CR/CO-{course}`，三级目标比较 ID 元组 |
+| 以学生所选方向为限 | `students.direction` + 规则 `direction` 过滤 |
+| 申诉：订正两考核条目之一/撤失实事实/补证明 | `/appeal` 三种 kind；按剩余额度只重核未授证部分 |
+| 独立签认的校内成绩不被对方洗掉 | 写权限按 `is_origin/is_receiving` 与学生归属强校验，跨校操作返回 `forbidden` |
+| 不得越过实际签认抢发毕业结果 | `/certify` 强制要求两类签认且无缺口，否则拒绝 |
+
+### 槽位状态机
+
+```
+FREE ──预审──▶ PROPOSED ──接收校签认──▶ CONSUMED ──授证──▶ FROZEN（永不释放）
+ ▲                │                         │
+ └────撤确认/申诉释放（未授证）◀────────────┘
+事实撤去/考核改判不通过 ──▶ INACTIVE（不进可选池；FROZEN 除外）
+```
+
+## 2. 可信身份
+
+- 两校密钥预置在 `schools.hmac_key`（演示用，生产应轮换并由密钥管理服务托管）。
+- 每个变更请求带 `X-School-Id / X-Timestamp / X-Nonce / X-Signature`，
+  签名为 HMAC-SHA256，签名串见 `credit_exchange/security.py`。
+- 时间戳允许 ±5 分钟偏差；`nonces` 表防重放。
+- 规则需**双签**：请求方签名覆盖最终信封，对方反签名覆盖规范化规则文档
+  （剔除传输字段与 `counter_signatures` 后的确定性 JSON）。
+
+## 3. 目录结构
+
+```
+credit_exchange/
+  db.py        SQLite schema 与连接（外键、WAL）
+  security.py  HMAC 签名、规范化 JSON、时间/随机 ID
+  engine.py    纯函数分配引擎（无 IO，可独立复算与单测）
+  services.py  全部业务规则、事务、重核、申诉、授证
+  httpapp.py   http.server 路由、鉴权、重放防护（薄 HTTP 层）
+  server.py    服务启动入口
+  client.py    自动签名的命令行客户端
+  seed.py      两校身份/交换学生/课程与实际成绩的本地例子
+req/           可直接发送的示例请求体（含规则 v1/v2、三类申诉）
+tests/         引擎单测、服务单测、HTTP 端到端
+```
+
+## 4. 本地运行
+
+仅需 Python 3.11+，标准库即可。
+
+```bash
+# 1. 初始化本地例子（两校身份 + 交换学生 X-2026-001 + 4 门课/8 个考核条目）
+python3 -m credit_exchange.seed --db data/credit.db --reset
+
+# 2. 启动 HTTP 服务
+python3 -m credit_exchange.server --db data/credit.db --port 8080
+
+# 另开终端，使用自动签名客户端
+python3 -m credit_exchange.client --school S-A submit --file req/submit.json
+python3 -m credit_exchange.client --school S-B rules  --file req/rule_v1.json --co-sign S-A
+python3 -m credit_exchange.client --school S-B precheck --student X-2026-001
+python3 -m credit_exchange.client --school S-A attest  --student X-2026-001 --kind ORIGIN_LOCK
+python3 -m credit_exchange.client --school S-B attest  --student X-2026-001 --kind RECEIVING_LOCK
+python3 -m credit_exchange.client --school S-B certify --student X-2026-001   # 有缺口时拒绝
+python3 -m credit_exchange.client --school S-A appeal  --file req/appeal_item.json
+python3 -m credit_exchange.client --school S-B report  --student X-2026-001
+```
+
+## 5. HTTP 入口
+
+| 方法 路径 | 调用方 | 作用 |
+| --- | --- | --- |
+| `POST /submit` | 原校 | 提交课程、两考核条目实际成绩、能力事实、整课证明；建立原校签认 |
+| `POST /rules` | 任一方（须对方反签） | 发布新版双方规则，生效即重核未授证学生 |
+| `POST /precheck` | 双方 | 重算并持久化 PROPOSED 折抵，返回明细与缺项 |
+| `POST /attest` | 分角色 | `ORIGIN_LOCK`（原校）/ `RECEIVING_LOCK`（接收校） |
+| `POST /certify` | 接收校 | 双签认齐全且无缺口才授证，用量转 FROZEN |
+| `POST /appeal` | 原校 | `CORRECT_ITEM` / `REMOVE_FACT` / `ADD_PROOF`，重核未授证部分 |
+| `GET /report?student_id=` | 双方 | 折抵明细、槽位、签认、申诉、证据缺口的可复算报告 |
+| `GET /health` | 公开 | 健康检查 |
+
+## 6. 测试
+
+```bash
+python3 -I -m unittest discover -s tests     # 21 个引擎/服务单测
+python3 -I tests/e2e_http.py                 # 起真实服务的端到端生命周期
+```
+
+端到端覆盖：无签名/重放拒绝、缺反签拒绝、双签发布与自动重核、跨校越权拒绝、
+签认顺序门禁、规则 v1→v2→v3 重核、申诉订正、授证冻结与冻结保护。
+
+## 7. 复算确定性说明
+
+`engine.allocate` 是纯函数：输入为当前规则、FREE 槽位、整课证明与已固定折抵快照，
+输出确定的最优方案。固定折抵 ID 与槽位序号（课程内 `seq_in_course`）保证：
+相同输入永远得到相同的截断/组合结果，报告里的 `gaps` 可由同一函数独立复算核验。

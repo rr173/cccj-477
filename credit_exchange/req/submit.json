@@ -1,0 +1,68 @@
+{
+  "student_id": "X-2026-001",
+  "courses": [
+    {
+      "course_id": "A-CS101",
+      "name": "程序设计基础",
+      "term": "2024-2025-1",
+      "stage": "本科",
+      "total_half_units": 8,
+      "items": [
+        {"item_code": "T1", "name": "上机实验", "half_units": 4},
+        {"item_code": "T2", "name": "期末笔试", "half_units": 4}
+      ]
+    },
+    {
+      "course_id": "A-CS210",
+      "name": "数据结构",
+      "term": "2024-2025-2",
+      "stage": "本科",
+      "total_half_units": 6,
+      "items": [
+        {"item_code": "T1", "name": "课程项目", "half_units": 3},
+        {"item_code": "T2", "name": "期末笔试", "half_units": 3}
+      ]
+    },
+    {
+      "course_id": "A-CS320",
+      "name": "操作系统",
+      "term": "2025-2026-1",
+      "stage": "本科",
+      "total_half_units": 6,
+      "items": [
+        {"item_code": "T1", "name": "内核实验", "half_units": 3},
+        {"item_code": "T2", "name": "期末笔试", "half_units": 3}
+      ]
+    },
+    {
+      "course_id": "A-MA200",
+      "name": "离散数学",
+      "term": "2024-2025-1",
+      "stage": "本科",
+      "total_half_units": 4,
+      "items": [
+        {"item_code": "T1", "name": "平时测验", "half_units": 2},
+        {"item_code": "T2", "name": "期末笔试", "half_units": 2}
+      ]
+    }
+  ],
+  "results": [
+    {"course_id": "A-CS101", "item_code": "T1", "grade": "A", "passed": true},
+    {"course_id": "A-CS101", "item_code": "T2", "grade": "B+", "passed": true},
+    {"course_id": "A-CS210", "item_code": "T1", "grade": "A-", "passed": true},
+    {"course_id": "A-CS210", "item_code": "T2", "grade": "B", "passed": true},
+    {"course_id": "A-CS320", "item_code": "T1", "grade": "B+", "passed": true},
+    {"course_id": "A-CS320", "item_code": "T2", "grade": "A", "passed": true},
+    {"course_id": "A-MA200", "item_code": "T1", "grade": "B", "passed": true},
+    {"course_id": "A-MA200", "item_code": "T2", "grade": "F", "passed": false}
+  ],
+  "competency_facts": [
+    {"course_id": "A-CS101", "competency": "PROG", "half_units": 8},
+    {"course_id": "A-CS210", "competency": "ALGO", "half_units": 6},
+    {"course_id": "A-CS320", "competency": "OS", "half_units": 6},
+    {"course_id": "A-MA200", "competency": "MATH", "half_units": 2}
+  ],
+  "course_proofs": [
+    {"course_id": "A-CS101", "competency": "PROG", "whole_course": true, "half_units": 8}
+  ]
+}
