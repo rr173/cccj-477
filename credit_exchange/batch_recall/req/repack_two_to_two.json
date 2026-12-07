@@ -1,0 +1,10 @@
+{
+  "op_id": "op-repack-demo-1",
+  "model_id": "ADP-9",
+  "event_id": "RP-DEMO-1",
+  "input_package_ids": ["P-RECALLED", "P-CLEAN"],
+  "outputs": [
+    {"package_id": "Q-ALPHA", "quantity": 8},
+    {"package_id": "Q-BETA", "quantity": 12}
+  ]
+}
